@@ -16,6 +16,31 @@ correct model answers into "wrong" ones.
 This repository contains the reference implementation accompanying the paper
 *"Clover: Benchmarking Closed-book Relational Reasoning over Durable (Always-True) Wikipedia Facts."*
 
+## Main results
+
+Accuracy (%) of ten LLMs on Clover, from the paper's main results table.
+**FF** = free-form answers, **MC** = multiple-choice. The task columns and **Overall**
+(their unweighted mean) are **closed-book**: the model sees only the question and the
+table title. **Open-book** is the Overall score when the reference table is also in the
+prompt. Models are ordered by FF Overall.
+
+| Model | FF Single | FF List | FF Count | FF Extremum | **FF Overall** | FF Open-book | MC Single | MC List | MC Count | MC Extremum | **MC Overall** | MC Open-book |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Gemini 3.1 Pro | 38.7 | 16.9 | 40.5 | 38.7 | 33.7 | 99.0 | 80.8 | 45.8 | 69.1 | 78.7 | 68.6 | 99.1 |
+| GPT-5.5 | 27.2 | 10.8 | 37.3 | 27.7 | 25.7 | 93.7 | 76.6 | 36.0 | 65.5 | 70.7 | 62.2 | 95.8 |
+| Gemini 2.5 Pro | 22.6 | 7.7 | 34.9 | 26.6 | 23.0 | 97.0 | 74.1 | 33.6 | 64.5 | 68.7 | 60.2 | 98.7 |
+| Claude Opus 4.8 | 20.5 | 1.7 | 25.3 | 14.2 | 15.4 | 77.0 | 62.6 | 20.8 | 64.7 | 56.4 | 51.1 | 87.0 |
+| Claude Opus 4.6 | 15.3 | 2.2 | 28.6 | 13.1 | 14.8 | 81.2 | 65.5 | 18.8 | 64.9 | 52.3 | 50.4 | 93.7 |
+| Qwen 3.5 397B | 17.8 | 2.1 | 21.1 | 12.3 | 13.3 | 92.9 | 63.6 | 13.9 | 51.5 | 41.9 | 42.7 | 98.8 |
+| Qwen 3.8 2.4T | 14.6 | 1.3 | 21.8 | 12.8 | 12.6 | 97.8 | 60.0 | 12.8 | 52.2 | 41.7 | 41.7 | 98.6 |
+| GPT-5.2 | 14.9 | 1.3 | 22.4 | 10.5 | 12.3 | 78.6 | 60.7 | 17.6 | 66.9 | 50.7 | 49.0 | 98.3 |
+| Llama 3.3 70B | 12.1 | 1.4 | 20.2 | 12.0 | 11.4 | 62.1 | 57.3 | 12.1 | 56.6 | 44.0 | 42.5 | 59.4 |
+| DeepSeek V3 | 10.5 | 0.6 | 14.0 | 6.3 | 7.8 | 54.9 | 51.5 | 8.8 | 48.1 | 38.8 | 36.8 | 79.1 |
+
+Even the strongest model, Gemini 3.1 Pro, answers about a third of free-form questions
+correctly without the table but 99% with it. List retrieval (return every matching value) is the
+hardest task for every model.
+
 ---
 
 ## What it does
