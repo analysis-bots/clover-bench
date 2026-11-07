@@ -3,7 +3,7 @@ message: "If you use this code or benchmark, please cite the paper below."
 title: "Clover: benchmark construction and evaluation code"
 type: software
 license: MIT
-repository-code: "https://github.com/davidhh0/table_generation"
+repository-code: "https://github.com/analysis-bots/clover-bench"
 authors:
   - family-names: Harroch
     given-names: David
