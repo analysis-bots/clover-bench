@@ -1,0 +1,47 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- IDE / OS ---
+.idea/
+.vscode/
+.DS_Store
+
+# --- Secrets ---
+.env
+
+# --- Local databases & caches (diskcache) ---
+/local_dbs/
+/llm_cache.db/
+**/llm_cache.db/
+**/article_metadata.db/
+**/generated_tables.db/
+
+# --- Fetched / generated tables (runtime artifacts) ---
+/tbls/
+/llm_tbls/
+utils/tbls/
+
+# --- Run outputs (scores, metrics, logs) ---
+scores.csv
+scores_statistics.csv
+rephrase_scores.csv
+single_value_results.csv
+thinking_task.csv
+lr_kn_log.csv
+lr_chance_summary.txt
+scores_statistics_all*.csv
+local_dbs.zip
+list_rescored.csv
+local_dbs/
+**/local_dbs/
+
+# Local-only results of the new-table tasks (question set + per-model CSVs)
+/results/
