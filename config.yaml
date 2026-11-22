@@ -1,6 +1,7 @@
 llm_model: meta-llama/Llama-3.3-70B-Instruct
 rephrase_model: gpt-5.2-2025-12-11
-rephrase: false
+rephrase: false  # true: rephrase_model rewrites the templated question (title + question + result in; REJECT allowed)
+verbose: false  # true: print the SQL query and reference answer of every generated task
 
 # Batch mode: when true, run.py uses the two-pass batch orchestrator
 # (collect prompts -> submit one batch per model -> score from cache).
@@ -139,6 +140,7 @@ null_chars:
   - "-"
   - "none"
   - "–"
+  - ""
 
 # Whether to drop the table if the program finds a column to be removed. (Not including the columns in the `drop_columns_blacklist` list)
 drop_table_on_column_removal: false
