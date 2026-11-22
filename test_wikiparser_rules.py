@@ -34,3 +34,13 @@ def test_sparse_rows_are_kept_sparse_columns_dropped_all_null_rows_removed():
     p.nulls_check()
     assert list(p.df.columns) == ["a", "b"]                          # c and d are more than 40% NULL
     assert list(p.df.index) == [0, 1, 2, 3]                          # row 1 has a NULL in b but is kept; the empty row goes
+
+
+def test_overlong_cell_removes_column_not_table():
+    p = _parser()
+    p.cfg["maximum_cell_length"] = 108
+    df = pd.DataFrame({"a": ["x"] * 8, "b": ["y" * 108] * 7 + ["y" * 109], "c": [1] * 8})
+    out, removed = p.drop_overlong_columns(df)
+    assert removed == ["b"] and list(out.columns) == ["a", "c"]      # exactly 108 is allowed, 109 is not
+    out, removed = p.drop_overlong_columns(df[["a", "c"]])
+    assert removed == [] and list(out.columns) == ["a", "c"]

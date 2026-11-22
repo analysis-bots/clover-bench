@@ -1,19 +1,36 @@
 rephrasing: |
-  Transform the structured task below into a single, natural language question.
-  The task describes a query on a specific table.
-  Your goal is to write a question that sounds natural and implies the context of the table (from the title) without explicitly stating "Assume a table...".
-  Guidelines:
-  1.  **Context**: Incorporate the table's specific topic (e.g., from the title "1990 Ben Hogan Tour") so the question makes sense on its own.
-  2.  **Phrasing**: Convert technical conditions into natural language:
-      - "equals 'X'" → "in X", "of X", or "is X"
-      - "does not equal 'X'" → "outside of X", "other than X", or "excluding X"
-      - "is either 'X' or 'Y'" → "in X or Y"
-  3.  **Cleanliness**: Remove technical terms like "rows", "columns", "primary key", or instructions about the output format (e.g., "exact value").
-  Task:
+  Rewrite the templated question below as a single natural-language question about a table.
+  You are given the table title, the templated question, and the correct result of that question
+  (the result is for your verification only; never mention it in the question).
+  Table title: {TABLE_TITLE}
+  Templated question:
   """
-  {STRUCTURED_TASK}
+  {TEMPLATED_QUESTION}
   """
+  Correct result: {QUERY_RESULT}
+  Requirements:
+  1.  **Preserve semantics**: keep the same operation (list / count / max / min / retrieve), the same filter
+      conditions and values (quote every value exactly as given), and the same scope (which column is returned).
+      Do not add, drop, weaken or generalise any condition.
+  2.  **Context**: fold the table topic from the title into the question so it makes sense on its own,
+      without writing "Assume a table...".
+  3.  **Phrasing**: "equals 'X'" -> "in X" / "of X" / "is X"; "does not equal 'X'" -> "other than X";
+      "is either 'X' or 'Y'" -> "in X or Y".
+  4.  **Cleanliness**: no technical terms ("rows", "columns", "primary key", "SQL"), no output-format
+      instructions, and no hint of the answer.
+  If the question cannot be rewritten without changing its operation, filter or scope, or the result
+  does not fit the question, reply with exactly: REJECT
   Natural Question:
+
+# == Model-specific variants: documented differences ==
+# Base wrappers are used by all models. Retained differences (kept as separate keys so other
+# models' cached prompts/answers stay valid):
+#   *_anti_refusal  claude-opus-4-8  closed-book, list-MC   (refuses tableless questions)
+#   *_no_sql        llama            closed-book, list-MC, open-book, open-book list-MC
+#                                    (answers with SQL / tool calls)
+# Proposed common core (NOT applied; would invalidate all caches): "Answer from your own knowledge
+# with your single best guess. Do not refuse and do not write SQL, code or a tool call."
+# The rephrasing prompt is model-independent: it never sees these wrappers.
 
 # == Wrapper templates ==
 closed_book_wrapper: |
@@ -129,6 +146,8 @@ single_value_retrieval_instruction: |
 list_value_retrieval_instruction: |
  Return the values as a comma-separated list without any additional text.
 
+max_min_retrieval_instruction: |
+ Return all matching values as a comma-separated list without any additional text.
 multiple_return_retrieval_instruction: |
  Answer with the exact value only. If multiple answers are possible, return only the first one. No sentences or punctuation.
 
@@ -151,9 +170,9 @@ count_rows: |
 
 # Max and Min value retrievals
 max_value: |
- Name the `{PRIMARY_COLUMN}` with the highest `{COMPARISON_COLUMN}` column
+ Name all the `{PRIMARY_COLUMN}` values with the highest `{COMPARISON_COLUMN}` column
 min_value: |
- Name the `{PRIMARY_COLUMN}` with the lowest `{COMPARISON_COLUMN}` column
+ Name all the `{PRIMARY_COLUMN}` values with the lowest `{COMPARISON_COLUMN}` column
 
 
 # Break-downs

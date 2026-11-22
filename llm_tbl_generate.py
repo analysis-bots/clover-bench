@@ -76,13 +76,13 @@ def run(chunk, conf, ts):
     precision_scores = []
     f1_scores = []
     rel_nk_acc_scores = []
+    os.makedirs(f"{working_dir}/llm_tbls", exist_ok=True)
     for key, value in {k: v for d in chunk.tolist() for k, v in d.items()}.items():
-        if counter >= 100:
-            break
         cfg = json.loads(value)
-        if not os.path.isfile(f'tbls/{cfg["page_id"]}_{cfg["table_idx"]}.csv'):
+        tbl_path = f'{working_dir}/tbls/{cfg["page_id"]}_{cfg["table_idx"]}.csv'
+        if not os.path.isfile(tbl_path):
             continue
-        df = pd.read_csv(f'tbls/{cfg["page_id"]}_{cfg["table_idx"]}.csv')
+        df = pd.read_csv(tbl_path)
         article_name = cfg["article_name"]
         title_prompt = (
             TITLE_PROMPT.format(
@@ -94,7 +94,7 @@ def run(chunk, conf, ts):
             .strip('"')
         )
         title_response = get_llm_response(
-            title_prompt, MODEL=conf["llm_model"], context=conf["context"]
+            prompt_string=title_prompt, model=conf["title_and_key_model"]
         )
 
         uniqueness = ", ".join(
@@ -110,13 +110,14 @@ def run(chunk, conf, ts):
             TABLE_COLUMNS=uniqueness,
         )
         key_response = get_llm_response(
-            key_prompt, MODEL=conf["llm_model"], context=conf["context"]
+            prompt_string=key_prompt, model=conf["title_and_key_model"]
         )
-        try:
-            tbl_key = re.search(r"'(.+)'", key_response).group(1)
-        except TypeError as e:
+        key_match = re.search(r"'(.+)'", key_response) if key_response else None
+        if key_match is None:
+            print(f"No key found in the LLM response for {cfg['page_id']}. Skipping.")
             continue
-        cfg["table_key"] = key
+        tbl_key = key_match.group(1)
+        cfg["table_key"] = tbl_key
 
         prompt = TEMPLATE_ROW_EXAMPLE.format(
             NUM_FIELDS=cfg["shape"][1],
@@ -126,7 +127,7 @@ def run(chunk, conf, ts):
             EXAMPLE_ROW=df.iloc[0].to_dict(),
         )
         response = get_llm_response(
-            prompt, MODEL=conf["llm_model"], context=conf["context"]
+            prompt_string=prompt, model=conf["llm_model"]
         )
         if response is None:
             print(f"LLM response is None for {cfg['page_id']}. Skipping.")
@@ -138,7 +139,7 @@ def run(chunk, conf, ts):
         except pd.errors.ParserError as e:
             print(f"Error parsing table for {cfg['page_id']}: {e}")
             continue
-        llm_tbl.to_csv(f'llm_tbls/{cfg["page_id"]}_{cfg["table_idx"]}.csv', index=False)
+        llm_tbl.to_csv(f'{working_dir}/llm_tbls/{cfg["page_id"]}_{cfg["table_idx"]}.csv', index=False)
         kr, kp, kf1, nkr, nkp, nkf1, r, p, f1, rnka, dtype_scores = run_compare(
             fetched_table=llm_tbl,
             gt_table=df.copy(),
@@ -171,10 +172,12 @@ def run(chunk, conf, ts):
             "dtype_scores": dtype_scores,
         }
         previous_llm_generated = cfg.get("llm_generated", dict())
-        previous_llm_generated[conf["llm_model"]] = {
+        # Title/key metadata comes from title_and_key_model, so it is stored under that model
+        # (downstream tasks look it up via conf["title_and_key_model"]).
+        previous_llm_generated[conf["title_and_key_model"]] = {
             "key": tbl_key,
             "table_title": title_response,
-            "shape": llm_tbl.shape,
+            "shape": list(df.shape),  # shape of the reference table, not of the evaluated model's output
         }
         previous_scores = cfg.get("scores", dict())
         previous_scores[conf["llm_model"]] = score_json
@@ -185,7 +188,7 @@ def run(chunk, conf, ts):
         }
         tbl_generated_db.set(key, json.dumps(generated_tbl_data))
         counter += 1
-        print(f"Processed {counter} tables out of {chunk.__len__()} chunks.")
+        print(f"Processed {counter} of {chunk.__len__()} tables.")
         tables.append(cfg["page_id"])
         keys_recall_scores.append(kr)
         keys_precision_scores.append(kp)
@@ -240,7 +243,8 @@ def run(chunk, conf, ts):
     res_df["Precision"] = res_df["Precision"].astype(float).round(4)
     res_df["F1_Score"] = res_df["F1_Score"].astype(float).round(4)
 
-    means = pd.DataFrame(["All"] + res_df.mean(axis=0, numeric_only=True).tolist()).T
+    # "Table" holds integer page ids, so it is excluded explicitly from the column means.
+    means = pd.DataFrame(["All"] + res_df.drop(columns="Table").mean(axis=0).tolist()).T
     means.columns = res_df.columns
     res_df = pd.concat([res_df, means], axis=0)
     print(res_df.iloc[-1])
@@ -250,8 +254,22 @@ def llm_table_generation(conf, ts):
     from numpy import array_split
 
     working_dir = git.Repo(".", search_parent_directories=True).working_tree_dir
-    tbl_details =  diskcache.Cache(f"{working_dir}/local_dbs/tables/generated_tables.db")
-    tbls_to_generate = [{k: tbl_details[k]} for k in tbl_details.iterkeys()]
+    # Input: tables saved by the fetch phase (utils.get_articles_to_parse -> tbl_metadata.db).
+    # Output: generated_tables.db, which the evaluation tasks read. A table already in
+    # generated_tables.db keeps its stored fields (earlier metadata, scores, tasks); tables
+    # that exist only there are processed too.
+    fetched = diskcache.Cache(f"{working_dir}/local_dbs/tbl_metadata.db")
+    generated = diskcache.Cache(f"{working_dir}/local_dbs/tables/generated_tables.db")
+    records = {k: generated[k] for k in generated.iterkeys()}
+    for k in fetched.iterkeys():
+        if k in records:
+            records[k] = json.dumps({**json.loads(fetched[k]), **json.loads(records[k])})
+        else:
+            records[k] = fetched[k]
+    tbls_to_generate = [{k: v} for k, v in records.items()]
+    if not tbls_to_generate:
+        print("No tables to process: run `python main.py --mode fetch` first.")
+        return
     list_divided = array_split(tbls_to_generate, 1)
     for _chunk in list_divided:
         run(_chunk, conf, ts)

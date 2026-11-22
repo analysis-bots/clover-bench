@@ -128,7 +128,7 @@ def max_retrieval():
                     real_value_2=answer_2,
                     parser_ins=parser_ins,
                     model=model,
-                    instruction="multiple_return_retrieval_instruction",
+                    instruction="max_min_retrieval_instruction",
                     pk_column=key,
                     url=cfg["url"],
                     rephrase=rephrase
@@ -180,7 +180,7 @@ def max_retrieval():
                 df=df,
                 parser_ins=parser_ins,
                 model=model,
-                instruction="multiple_return_retrieval_instruction",
+                instruction="max_min_retrieval_instruction",
                 pk_column=key,
                 threshold=median_value,
                 lower_threshold=int(median_value / 1.5),

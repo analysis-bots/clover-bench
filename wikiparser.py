@@ -264,6 +264,22 @@ class WikiTableParser:
             return self.try_cast(string.strip(f' {self.link_char}'), col)
         return string
 
+    def drop_overlong_columns(self, df):
+        """Remove (by position) every column containing a cell longer than `maximum_cell_length`.
+
+        Returns the reduced frame and the names of the removed columns."""
+        limit = self.cfg.get('maximum_cell_length')
+        if not limit:
+            return df, []
+        too_long = [
+            any(len(str(v)) > limit for v in df.iloc[:, pos].tolist())
+            for pos in range(df.shape[1])
+        ]
+        if not any(too_long):
+            return df, []
+        removed = [c for c, bad in zip(df.columns.tolist(), too_long) if bad]
+        return df.loc[:, [not bad for bad in too_long]], removed
+
     def run(self, url, tbl_id=None, tbl_idx=None):
         def get_previous_paragraph(tbl):
             if tbl.find_previous(name='p'):
@@ -384,15 +400,24 @@ class WikiTableParser:
                     )
                 continue
             if self.cfg.get('maximum_cell_length'):
-                maximum_cell_length = self.cfg['maximum_cell_length']
-                if any([any([len(str(j)) > maximum_cell_length for j in fetched_tbl['df'][k].tolist()]) for k in fetched_tbl['df'].columns.tolist()]):
-                    self.logger.error(f"Dropping {url} as it exceeds maximum cell length")
-                    self.error_msg = f"maximum cell length"
+                # Columns with an over-long cell are removed (not the whole table); the table is then
+                # re-validated and rejected only if too few columns remain.
+                fetched_tbl['df'], removed_cols = self.drop_overlong_columns(fetched_tbl['df'])
+                reject_msg = None
+                if removed_cols:
+                    self.logger.debug(f"Removed column(s) {removed_cols} exceeding maximum cell length ({url})")
+                    if self.cfg.get('drop_table_on_column_removal'):
+                        reject_msg = "maximum cell length"
+                    elif fetched_tbl['df'].shape[1] < min_cols:
+                        reject_msg = f"less than {min_cols} columns after removing columns exceeding maximum cell length"
+                if reject_msg:
+                    self.logger.error(f"Dropping {url}: {reject_msg}")
+                    self.error_msg = reject_msg
                     if tbl_idx is not None:
                         return (
                             None,
                             None,
-                            f"maximum cell length",
+                            reject_msg,
                             self.date_cols,
                             fetched_tbl['paragraph'],
                         )
@@ -607,7 +632,7 @@ class WikiTableParser:
                         return
             else:
                 value = self.cfg['maximum_mixed_types']['value']
-                if min(numbers_counter['num'], numbers_counter['str']) >= value:
+                if min(numbers_counter['num'], numbers_counter['str']) > value:
                     self.logger.error(
                         f"Dropping {self.url} as it has mixed data types with higher absolute value than: {value} ({col} column)"
                     )
