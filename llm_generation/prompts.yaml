@@ -1,12 +1,14 @@
 rephrasing: |
   Rewrite the templated question below as a single natural-language question about a table.
-  You are given the table title, the templated question, and the correct result of that question
-  (the result is for your verification only; never mention it in the question).
+  You are given the table title, the templated question, the SQL query it is equivalent to, and the
+  correct result of that query (the SQL and the result are for your verification only; never mention
+  them in the question).
   Table title: {TABLE_TITLE}
   Templated question:
   """
   {TEMPLATED_QUESTION}
   """
+  SQL query: {SQL_QUERY}
   Correct result: {QUERY_RESULT}
   Requirements:
   1.  **Preserve semantics**: keep the same operation (list / count / max / min / retrieve), the same filter
@@ -18,8 +20,11 @@ rephrasing: |
       "is either 'X' or 'Y'" -> "in X or Y".
   4.  **Cleanliness**: no technical terms ("rows", "columns", "primary key", "SQL"), no output-format
       instructions, and no hint of the answer.
-  If the question cannot be rewritten without changing its operation, filter or scope, or the result
-  does not fit the question, reply with exactly: REJECT
+  Use the SQL query to check the operation (SELECT / COUNT / MAX or MIN), the filter (WHERE)
+  and the scope (the selected column), and keep all three in your question.
+  Reply with exactly REJECT if the question does not make sense in the context of the table (for
+  example, the filter or the compared column is meaningless for this topic), if it cannot be rewritten
+  without changing its operation, filter or scope, or if the result does not fit the question.
   Natural Question:
 
 # == Model-specific variants: documented differences ==

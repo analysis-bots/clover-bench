@@ -110,6 +110,9 @@ minimum_popularity: 1
 
 maximum_cell_length: 108
 
+# Drop a table if cleaning removes more than this share of its original columns (the `columns` floor still applies).
+max_removed_column_share: 0.33
+
 special_chars:
   link_char: '∟'
   style_char: '∫'

@@ -1,5 +1,5 @@
 import json
-from prompts_generation import prompt_generation
+from prompts_generation import prompt_generation, has_rephrased_task
 import random
 import os
 random.seed(0)
@@ -106,6 +106,8 @@ def cell_retrieval():
                     url=cfg['url'],
                     rephrase=rephrase
                 )
+                if rephrase and not has_rephrased_task(three_variants):
+                    continue  # every question was rejected by the rephraser: not counted
                 if not rephrase:
                     single_value_scores[tbl] = three_variants
                 else:

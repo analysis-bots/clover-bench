@@ -38,13 +38,18 @@ cb["wrong"] = cb.score < 1 - 1e-9
 
 def chance(row):
     """Probability that a random guesser gets the multiple-choice version right."""
-    if row.type != "List":
-        return 1 / 3  # RR-Single, Count, Min, Max: one of three options
-    k = int(row.K)
+    if row.type in ("Min", "Max") and row.n_tied > 1:
+        # Tied Min/Max (new tables): multi-select with 2T options, T correct, scored like List.
+        k = int(row.n_tied)
+    elif row.type != "List":
+        return 1 / 3  # RR-Single, Count, untied Min/Max: one of three options
+    else:
+        k = int(row.K)
     # 2K options, K correct. Pick the subset size uniformly from 1..2K, then a subset of that size uniformly.
     return 1 / (2 * k * comb(2 * k, k))
 
 
+cb["n_tied"] = cb.gold.map(lambda g: len(ast.literal_eval(g)) if str(g).startswith("[") else 1)
 cb["chance"] = cb.apply(chance, axis=1)
 w = cb[cb.wrong]
 per_model = w.groupby("model").chance.mean().mul(100).round(1)

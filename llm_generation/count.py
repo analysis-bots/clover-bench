@@ -1,6 +1,7 @@
 import json
 
 from llm_generation.prompts_generation import (
+    has_rephrased_task,
     prompt_generation_count_categorical,
     prompt_generation_count_numerical,
 )
@@ -112,6 +113,8 @@ def count_retrieval():
                 rephrase=rephrase,
                 url=cfg['url'],
             )
+            if rephrase and not has_rephrased_task(three_variants):
+                continue  # every question was rejected by the rephraser: not counted
             categorical_tbls_processed += 1
             if not rephrase:
                 single_value_scores[tbl]["categorical"][col] = three_variants
@@ -164,6 +167,8 @@ def count_retrieval():
                 rephrase=rephrase,
                 url=cfg['url'],
             )
+            if rephrase and not has_rephrased_task(three_variants):
+                continue  # every question was rejected by the rephraser: not counted
             numerical_tbls_processed += 1
             if not rephrase:
                 single_value_scores[tbl]["numerical"][col] = three_variants

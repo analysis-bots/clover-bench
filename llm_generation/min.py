@@ -1,6 +1,7 @@
 import json
 
 from llm_generation.prompts_generation import (
+    has_rephrased_task,
     prompt_generation_min_categorical,
     prompt_generation_min_numerical
 )
@@ -136,6 +137,8 @@ def min_retrieval():
                 )
                 if not three_variants:
                     continue
+                if rephrase and not has_rephrased_task(three_variants):
+                    continue  # every question was rejected by the rephraser: not counted
                 categorical_tbls_processed += 1
                 if not rephrase:
                     single_value_scores[tbl]["categorical"][col] = three_variants
@@ -192,6 +195,8 @@ def min_retrieval():
                 url=cfg['url'],
                 rephrase=rephrase
             )
+            if rephrase and not has_rephrased_task(three_variants):
+                continue  # every question was rejected by the rephraser: not counted
             numerical_tbls_processed += 1
             if not rephrase:
                 single_value_scores[tbl]["numerical"][col] = three_variants

@@ -105,10 +105,15 @@ def templated_question_to_sql(question, table="tbl"):
     m = re.match(r"List all values in the `(.+?)` column$", q)
     if m:
         return f"SELECT `{m.group(1)}` FROM {table}{where}"
-    m = re.match(r"Name the `(.+?)` with the (highest|lowest) `(.+?)` column$", q)
+    m = re.match(r"Name (?:all )?the `(.+?)`(?: values)? with the (highest|lowest) `(.+?)` column$", q)
     if m:
-        order = "DESC" if m.group(2) == "highest" else "ASC"
-        return f"SELECT `{m.group(1)}` FROM {table}{where} ORDER BY `{m.group(3)}` {order} LIMIT 1"
+        agg = "MAX" if m.group(2) == "highest" else "MIN"
+        if not where:
+            return (f"SELECT `{m.group(1)}` FROM {table} "
+                    f"WHERE `{m.group(3)}` = (SELECT {agg}(`{m.group(3)}`) FROM {table})")
+        cond = where[len(" WHERE "):]
+        return (f"SELECT `{m.group(1)}` FROM {table} WHERE {cond} AND "
+                f"`{m.group(3)}` = (SELECT {agg}(`{m.group(3)}`) FROM {table} WHERE {cond})")
     return None
 
 
@@ -118,13 +123,42 @@ def _log_sql(url, question, answer):
         print(f"[SQL] {url}\n  {templated_question_to_sql(question)};\n  -> reference answer: {answer}")
 
 
+# Extremum ties: a Min/Max question is kept only if at most MAX_TIED_ENTITIES entities share the
+# extreme value and, together, they cover at most MAX_TIED_SHARE of the rows that pass the filter.
+# Every tied entity stays in the reference answer. Same limits as new_tables_tasks.py (MAX_TIES, MAX_TIE_SHARE).
+MAX_TIED_ENTITIES = 2
+MAX_TIED_SHARE = 0.25
+
+
+def ties_within_limits(answer, n_qualifying):
+    """True when the extremum answer is not empty and any tie respects both limits."""
+    n = len(answer) if isinstance(answer, (list, tuple, set)) else 1
+    if n == 0:
+        return False
+    if n == 1:
+        return True
+    return n <= MAX_TIED_ENTITIES and n_qualifying > 0 and n / n_qualifying <= MAX_TIED_SHARE
+
+
+def has_rephrased_task(resp):
+    """True when a rephrase-mode generator result holds at least one accepted (non-rejected) question."""
+    if not resp:
+        return False
+    if 'rephrased' in resp:
+        return resp['rephrased'] is not None
+    return any(isinstance(v, dict) and v.get('rephrased') is not None for v in resp.values())
+
+
 def _rephrase(parser_ins, prompts, conf, table_desc, base_question, answer):
     """Rephrase the model-independent templated question (never a model-specific wrapper),
-    given the table title and the reference result. Returns None when the rephrasing model
-    answers REJECT or the rephrasing drops a filter value of the template."""
+    given the table title, the equivalent SQL query and the reference result. Returns None when the
+    rephrasing model answers REJECT (the question does not make sense in context) or the rephrasing
+    drops a filter value of the template. Callers skip a rejected question: it is not stored and does
+    not count toward the generation quota."""
     raw = get_llm_response(
         prompt_string=prompts['rephrasing'].format(
-            TABLE_TITLE=table_desc, TEMPLATED_QUESTION=base_question, QUERY_RESULT=answer),
+            TABLE_TITLE=table_desc, TEMPLATED_QUESTION=base_question,
+            SQL_QUERY=templated_question_to_sql(base_question) or "(not available)", QUERY_RESULT=answer),
         model=conf["rephrase_model"],
     )
     if raw is None or str(raw).strip().upper().startswith("REJECT"):
@@ -459,6 +493,8 @@ def prompt_generation(
         closed_book_response = parser_ins.try_cast(_closed_book_raw)
     else:
         closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, based_prompt, real_value)
+        if closed_book_response is None:
+            return None  # rejected: not stored, not counted
         prompts_cache[url] = prompt_cache
         return {
             'rephrased': closed_book_response,
@@ -654,6 +690,8 @@ def prompt_generation_list_categorical(
             )
         else:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: try the next variant
             prompts_cache[url] = prompt_cache
             return {
                 'rephrased': closed_book_response,
@@ -920,6 +958,8 @@ def prompt_generation_count_categorical(
             closed_book_response = parser_ins.try_cast(_closed_book_raw)
         if rephrase:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: not stored, not counted
             response_dict[bd] = {
                 'rephrased': closed_book_response,
                 'answer': answer_value,
@@ -1125,6 +1165,8 @@ def prompt_generation_count_numerical(
             closed_book_response = parser_ins.try_cast(_closed_book_raw)
         else:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: not stored, not counted
             response_dict[bd] = {
                 'rephrased' :closed_book_response,
                 'answer': answer_value,
@@ -1299,6 +1341,9 @@ def prompt_generation_max_categorical(
             answer_value = _sub[_sub[comparable_col] == max_val][key_column].tolist()
         if answer_value == []:
             continue
+        _qualifying = df[df[categorical_col] == cat_col_value_1] if bd == "categorical_equals" else _sub
+        if not ties_within_limits(answer_value, len(_qualifying)):
+            continue
         _log_sql(url, _based_prompt, answer_value)
         # Closed book
         closed_book_prompt = (
@@ -1327,6 +1372,8 @@ def prompt_generation_max_categorical(
             closed_book_response = _parse_list_response(_closed_book_raw, parser_ins)
         else:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: not stored, not counted
             response_dict[bd] = {
                 'rephrased' :closed_book_response,
                 'answer': answer_value,
@@ -1507,6 +1554,8 @@ def prompt_generation_max_numerical(
             answer_value = _df[_df[comparable_col_1] == max_val][pk_column].tolist()
         if answer_value == []:
             continue
+        if not ties_within_limits(answer_value, len(_df)):
+            continue
         _log_sql(url, _based_prompt, answer_value)
         # Closed book
         closed_book_prompt = (
@@ -1535,6 +1584,8 @@ def prompt_generation_max_numerical(
             closed_book_response = _parse_list_response(_closed_book_raw, parser_ins)
         else:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: not stored, not counted
             response_dict[bd] = {
                 'rephrased': closed_book_response,
                 'answer': answer_value,
@@ -1699,6 +1750,9 @@ rephrase=False
             _sub = df[df[categorical_col].isin([cat_col_value_1, cat_col_value_2])]
             min_val = _sub[comparable_col].min()
             answer_value = _sub[_sub[comparable_col] == min_val][key_column].tolist()
+        _qualifying = df[df[categorical_col] == cat_col_value_1] if bd == "categorical_equals" else _sub
+        if not ties_within_limits(answer_value, len(_qualifying)):
+            continue
         _log_sql(url, _based_prompt, answer_value)
         # Closed book
         closed_book_prompt = (
@@ -1727,6 +1781,8 @@ rephrase=False
             closed_book_response = _parse_list_response(_closed_book_raw, parser_ins)
         else:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: not stored, not counted
             response_dict[bd] = {
                 'rephrased': closed_book_response,
                 'answer': answer_value,
@@ -1898,6 +1954,8 @@ def prompt_generation_min_numerical(
             answer_value = _df[_df[comparable_col_1] == min_val][pk_column].tolist()
         if answer_value == []:
             continue
+        if not ties_within_limits(answer_value, len(_df)):
+            continue
         _log_sql(url, _based_prompt, answer_value)
         # Closed book
         closed_book_prompt = (
@@ -1926,6 +1984,8 @@ def prompt_generation_min_numerical(
             closed_book_response = _parse_list_response(_closed_book_raw, parser_ins)
         else:
             closed_book_response = _rephrase(parser_ins, prompts, conf, table_desc, _based_prompt, answer_value)
+            if closed_book_response is None:
+                continue  # rejected: not stored, not counted
             response_dict[bd] = {
                 'rephrased': closed_book_response,
                 'answer': answer_value,

@@ -245,7 +245,7 @@ Settings: `gpt-5.2-2025-12-11`, reasoning effort `low`, default temperature.
 Other examples: "…held outside of Texas?" (does not equal); "…held in Texas or California?" (either/or); "What was the location of the Ben Hogan New England Classic tournament on the 1990 Ben Hogan Tour?" (single value).
 
 ### Later revision in the code (not used for the reported runs)
-`rephrasing` in `prompts.yaml` takes `{TABLE_TITLE}`, the model-independent `{TEMPLATED_QUESTION}` and `{QUERY_RESULT}`, may answer `REJECT`, and `_rephrase` then drops a candidate when a quoted value or numeric threshold of the template is missing (`_preserves_filter_values`). The run-used prompt has none of these checks. With `rephrase: false` (the shipped default) the templated wording is evaluated. The SQL of each task can be printed with `verbose: true` in `config.yaml` (`templated_question_to_sql`).
+`rephrasing` in `prompts.yaml` takes `{TABLE_TITLE}`, the model-independent `{TEMPLATED_QUESTION}`, `{SQL_QUERY}` and `{QUERY_RESULT}`, may answer `REJECT` (rejected questions are skipped and do not count toward the generation quota), and `_rephrase` then drops a candidate when a quoted value or numeric threshold of the template is missing (`_preserves_filter_values`). The run-used prompt has none of these checks. With `rephrase: false` (the shipped default) the templated wording is evaluated. The SQL of each task can be printed with `verbose: true` in `config.yaml` (`templated_question_to_sql`).
 
 ## C.6 Multiple-choice candidates
 
