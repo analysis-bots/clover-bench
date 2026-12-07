@@ -1,5 +1,5 @@
 import json
-from prompts_generation import prompt_generation_list_categorical
+from prompts_generation import prompt_generation_list_categorical, has_rephrased_task
 import random
 import os
 from collections import Counter
@@ -112,6 +112,8 @@ def list_retrieval():
                 url=cfg['url'],
                 rephrase=rephrase
             )
+            if rephrase and not has_rephrased_task(three_variants):
+                continue  # every question was rejected by the rephraser: not counted
             tbls_processed += 1
             if not rephrase:
                 single_value_scores[tbl]["categorical"] = three_variants

@@ -340,7 +340,9 @@ class WikiTableParser:
             self.cfg['minimum_table_size']['rows'],
             self.cfg['minimum_table_size']['columns'],
         )
+        max_removed_share = self.cfg.get('max_removed_column_share')
         for idx, fetched_tbl in enumerate(fetched_tbls):
+            n_original_cols = fetched_tbl['df'].shape[1]
             if (
                 fetched_tbl['df'].shape[0] < min_rows
                 or fetched_tbl['df'].shape[1] < min_cols
@@ -466,6 +468,15 @@ class WikiTableParser:
                 )
                 self.error_msg = f"less than {min_rows} rows or {min_cols} columns"
                 self.df = None
+            # Reject tables that lost too many of their original columns during cleaning.
+            if self.df is not None and max_removed_share is not None and n_original_cols:
+                removed_share = (n_original_cols - self.df.shape[1]) / n_original_cols
+                if removed_share > max_removed_share:
+                    self.logger.error(
+                        f"Dropping {url}: cleaning removed {n_original_cols - self.df.shape[1]} of {n_original_cols} columns"
+                    )
+                    self.error_msg = f"more than {max_removed_share:.0%} of columns removed during cleaning"
+                    self.df = None
             if self.df is not None:
                 self.logger.ok(
                     f'Passed: {url} ({[f"{k}:{self.df[k].dtype}" for k in self.df.columns]}) [{fetched_tbl["df"].shape}] ({idx})'
